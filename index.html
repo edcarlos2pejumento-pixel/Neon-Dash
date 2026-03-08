@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-JLYLCBW6DF"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+
+      gtag('config', 'G-JLYLCBW6DF');
+    </script>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Neon Dash Ultra Collector</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #000; font-family: 'Arial', sans-serif; touch-action: none; color: white; }
+        canvas { display: block; }
+        
+        .screen { 
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; 
+            display: none; flex-direction: column; align-items: center; justify-content: center; 
+            background: rgba(0,0,0,0.9); z-index: 100; text-align: center; 
+        }
+        .active { display: flex; }
+
+        h1 { font-size: 2.5rem; color: #00f2ff; text-shadow: 0 0 15px #00f2ff; margin: 10px; }
+        .stats-bar { color: #ffd700; margin-bottom: 15px; font-weight: bold; font-size: 1.1rem; }
+        
+        button { 
+            padding: 12px; width: 220px; margin: 6px; font-size: 1rem; 
+            background: #00f2ff; border: none; border-radius: 8px; 
+            font-weight: bold; cursor: pointer; color: #000; transition: 0.2s;
+        }
+        button:active { transform: scale(0.95); }
+
+        .container-box { 
+            background: #111; padding: 15px; border-radius: 12px; 
+            border: 1px solid #333; max-height: 50vh; overflow-y: auto; width: 85%; max-width: 350px;
+        }
+
+        .item-row { 
+            display: flex; justify-content: space-between; align-items: center; 
+            margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid #222; 
+        }
+        .buy-btn { width: 85px; padding: 6px; font-size: 0.8rem; background: #ffd700; margin: 0; }
+
+        .skin-card { 
+            padding: 10px; margin: 8px 0; border-radius: 8px; background: #222; 
+            display: flex; justify-content: space-between; align-items: center; 
+        }
+        .locked { opacity: 0.4; background: #050505; border: 1px dashed #444; }
+
+        #hud { 
+            position: absolute; top: 0; left: 0; width: 100%; padding: 15px; 
+            display: none; flex-direction: column; z-index: 50; pointer-events: none; 
+        }
+        #special-bar-bg { width: 140px; height: 8px; background: #222; border-radius: 4px; margin-top: 8px; border: 1px solid #00f2ff; }
+        #special-bar-fill { width: 0%; height: 100%; background: #00ff88; transition: 0.1s; }
+    </style>
+</head>
+<body>
+
+    <div id="hud">
+        <div style="display: flex; justify-content: space-between; width: 100%; pointer-events: auto;">
+            <div id="score-display">PONTOS: 0 | ⭐: 0</div>
+            <button style="width: auto; padding: 4px 12px; background: rgba(255,0,0,0.6); color: #fff; margin:0;" onclick="stopGameAndMenu()">SAIR</button>
+        </div>
+        <div id="special-bar-bg"><div id="special-bar-fill"></div></div>
+    </div>
+
+    <div id="menu-screen" class="screen active">
+        <h1>NEON DASH</h1>
+        <div class="stats-bar">🏆 RECORDE: <span id="high-score">0</span></div>
+        <div class="stats-bar">⭐ TOTAL: <span class="total-stars">0</span></div>
+        <button onclick="initGame()">INICIAR JOGADA</button>
+        <button onclick="openTab('shop-screen')">SHOPPING</button>
+        <button onclick="openTab('skin-screen')">SKINS & CONQUISTAS</button>
+        <button onclick="openTab('config-screen')">CONFIGURAÇÕES</button>
+    </div>
+
+    <div id="shop-screen" class="screen">
+        <h1>SHOPPING</h1>
+        <div class="container-box" id="shop-list"></div>
+        <button onclick="stopGameAndMenu()" style="background:#555; color:white; margin-top:15px;">VOLTAR</button>
+    </div>
+
+    <div id="skin-screen" class="screen">
+        <h1>SKINS</h1>
+        <div class="container-box" id="skin-list"></div>
+        <button onclick="stopGameAndMenu()" style="background:#555; color:white; margin-top:15px;">VOLTAR</button>
+    </div>
+
+    <div id="config-screen" class="screen">
+        <h1>AJUSTES</h1>
+        <button id="cfg-grid" onclick="toggleOption('grid')">GRADE VISUAL: ON</button>
+        <button id="cfg-vib" onclick="toggleOption('vibrate')">VIBRAÇÃO: ON</button>
+        <button onclick="stopGameAndMenu()" style="background:#555; color:white; margin-top:15px;">VOLTAR</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+<script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    let data = JSON.parse(localStorage.getItem('neonDash_Final_V7')) || {
+        stars: 0, totalStars: 0, shield: 0, bonus: 0, special: 0, highScore: 0,
+        selectedColor: "#00f2ff",
+        config: { grid: true, vibrate: true }
+    };
+
+    const skinData = [
+        { name: "Ciano", color: "#00f2ff", req: 0, type: "score" },
+        { name: "Neon", color: "#00ff00", req: 24, type: "score" },
+        { name: "Plasma", color: "#bf00ff", req: 50, type: "score" },
+        { name: "Solar", color: "#ffaa00", req: 100, type: "score" },
+        { name: "Ghost", color: "#ffffff", req: 150, type: "score" },
+        { name: "Ruby", color: "#ff0000", req: 500, type: "stars" }
+    ];
+
+    function save() {
+        localStorage.setItem('neonDash_Final_V7', JSON.stringify(data));
+        document.querySelectorAll('.total-stars').forEach(e => e.innerText = data.stars);
+        document.getElementById('high-score').innerText = data.highScore;
+    }
+
+    function openTab(id) {
+        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+        if(id === 'shop-screen') renderShop();
+        if(id === 'skin-screen') renderSkins();
+    }
+
+    function stopGameAndMenu() {
+        gameRunning = false;
+        openTab('menu-screen');
+        document.getElementById('hud').style.display = 'none';
+        save();
+    }
+
+    function toggleOption(key) {
+        data.config[key] = !data.config[key];
+        document.getElementById('cfg-grid').innerText = "GRADE VISUAL: " + (data.config.grid ? "ON" : "OFF");
+        document.getElementById('cfg-vib').innerText = "VIBRAÇÃO: " + (data.config.vibrate ? "ON" : "OFF");
+        save();
+    }
+
+    function renderShop() {
+        const prices = { sh: 10 + data.shield * 15, bo: 15 + data.bonus * 20, sp: 20 + data.special * 25 };
+        document.getElementById('shop-list').innerHTML = `
+            <div class="item-row"><span>Escudo (Nív ${data.shield})</span><button class="buy-btn" onclick="buyItem('shield', ${prices.sh})">${prices.sh} ⭐</button></div>
+            <div class="item-row"><span>Bônus (Nív ${data.bonus})</span><button class="buy-btn" onclick="buyItem('bonus', ${prices.bo})">${prices.bo} ⭐</button></div>
+            <div class="item-row"><span>Especial (Nív ${data.special})</span><button class="buy-btn" onclick="buyItem('special', ${prices.sp})">${prices.sp} ⭐</button></div>
+        `;
+    }
+
+    function renderSkins() {
+        let html = "";
+        skinData.forEach(s => {
+            const isUnlocked = s.type === "score" ? data.highScore >= s.req : data.totalStars >= s.req;
+            const isEquipped = data.selectedColor === s.color;
+            html += `<div class="skin-card ${isUnlocked ? '' : 'locked'}">
+                <span style="color:${s.color}">${s.name} ${isUnlocked ? '' : '('+s.req+(s.type==='score'?' pts':'⭐')+')'}</span>
+                ${isUnlocked ? `<button onclick="equipSkin('${s.color}')" style="width:75px; padding:5px; font-size:10px">${isEquipped ? 'USANDO' : 'VESTIR'}</button>` : '🔒'}
+            </div>`;
+        });
+        document.getElementById('skin-list').innerHTML = html;
+    }
+
+    function buyItem(t, p) {
+        if(data.stars >= p) { data.stars -= p; data[t]++; save(); renderShop(); }
+        else alert("Estrelas insuficientes!");
+    }
+
+    function equipSkin(c) { data.selectedColor = c; save(); renderSkins(); }
+
+    function triggerVibration(ms) {
+        if(data.config.vibrate && navigator.vibrate) navigator.vibrate(ms);
+    }
+
+    canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+    let gameRunning = false, score = 0, enemies = [], coins = [], particles = [], gridMove = 0;
+    let player = { x: 70, y: canvas.height/2, size: 18, targetY: canvas.height/2, shields: 0, invul: 0, spPower: 0, spActive: false, alive: true };
+
+    function initGame() {
+        gameRunning = true; score = 0; player.alive = true; player.spPower = 0;
+        enemies = []; coins = []; particles = []; player.shields = data.shield;
+        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+        document.getElementById('hud').style.display = 'flex';
+        spawnEnemy(); spawnCoin();
+        runLoop();
+    }
+
+    window.addEventListener("touchstart", e => { 
+        player.targetY = e.touches[0].clientY; 
+        if(e.touches.length >= 2 && player.spPower >= 100 && player.alive) startOverdrive();
+    });
+    window.addEventListener("touchmove", e => player.targetY = e.touches[0].clientY);
+
+    function startOverdrive() {
+        player.spActive = true;
+        let dur = 3000 + (data.special * 1000);
+        let start = Date.now();
+        triggerVibration(150);
+        let t = setInterval(() => {
+            let elp = Date.now() - start;
+            player.spPower = 100 - (elp/dur*100);
+            if(elp >= dur) { player.spActive = false; player.spPower = 0; clearInterval(t); }
+        }, 30);
+    }
+
+    function spawnEnemy() {
+        if(!gameRunning || !player.alive) return;
+        enemies.push({ x: canvas.width, y: Math.random()*(canvas.height-60), w: 35, h: 65, s: 5 + (score*0.2) });
+        setTimeout(spawnEnemy, Math.max(350, 1400 - (score*40)));
+    }
+
+    function spawnCoin() {
+        if(!gameRunning || !player.alive) return;
+        coins.push({ x: canvas.width, y: Math.random()*(canvas.height-20), r: 10 });
+        setTimeout(spawnCoin, 2000);
+    }
+
+    function runLoop() {
+        if(!gameRunning && particles.length === 0) return;
+        ctx.fillStyle = "#000"; ctx.fillRect(0,0,canvas.width,canvas.height);
+
+        if(data.config.grid) {
+            gridMove = (gridMove + 2) % 40;
+            ctx.strokeStyle = "rgba(0, 242, 255, 0.15)";
+            for(let x=-gridMove; x<canvas.width; x+=40) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,canvas.height); ctx.stroke(); }
+            for(let y=-gridMove; y<canvas.height; y+=40) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(canvas.width,y); ctx.stroke(); }
+        }
+
+        if(gameRunning && player.alive) {
+            player.y += (player.targetY - player.y) * 0.15;
+            if(player.invul > 0) player.invul--;
+            if(!player.spActive && player.spPower < 100) player.spPower += 0.09;
+            document.getElementById('special-bar-fill').style.width = player.spPower + "%";
+
+            if(player.invul % 4 === 0) {
+                if(player.shields > 0 && !player.spActive) {
+                    ctx.strokeStyle = player.shields > 1 ? "#00ff88" : "#ffffff";
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.arc(player.x, player.y, player.size + 8, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.shadowBlur = 10; ctx.shadowColor = ctx.strokeStyle;
+                }
+
+                ctx.fillStyle = player.spActive ? "#00ff88" : data.selectedColor;
+                if(!player.spActive) { ctx.shadowBlur = 15; ctx.shadowColor = ctx.fillStyle; }
+                ctx.beginPath(); ctx.arc(player.x, player.y, player.size, 0, Math.PI*2); ctx.fill();
+                ctx.shadowBlur = 0;
+            }
+
+            for(let i=coins.length-1; i>=0; i--){
+                let c = coins[i];
+                if(player.spActive) { c.x += (player.x-c.x)*0.18; c.y += (player.y-c.y)*0.18; } else c.x -= 6;
+                ctx.fillStyle = "#ffd700"; ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, Math.PI*2); ctx.fill();
+                if(Math.hypot(player.x-c.x, player.y-c.y) < 30) {
+                    let gain = 1 + (data.bonus*2); data.stars += gain; data.totalStars += gain;
+                    coins.splice(i, 1); triggerVibration(30); save();
+                } else if(c.x < -20) coins.splice(i, 1);
+            }
+
+            for(let i=enemies.length-1; i>=0; i--){
+                let e = enemies[i];
+                e.x -= player.spActive ? 2 : e.s;
+                ctx.fillStyle = player.spActive ? "#222" : "#ff0077";
+                ctx.fillRect(e.x, e.y, e.w, e.h);
+                if(player.alive && !player.spActive && player.invul <= 0 && 
+                   player.x+15 > e.x && player.x-15 < e.x+e.w && player.y+15 > e.y && player.y-15 < e.y+e.h) {
+                    if(player.shields > 0) { player.shields--; player.invul = 45; triggerVibration(60); enemies.splice(i, 1); }
+                    else { 
+                        player.alive = false; if(score > data.highScore) data.highScore = score; triggerVibration(250);
+                        for(let j=0; j<25; j++) particles.push({x: player.x, y: player.y, vx: (Math.random()-0.5)*15, vy: (Math.random()-0.5)*15, l: 1, c: data.selectedColor});
+                        setTimeout(stopGameAndMenu, 1600); 
+                    }
+                } else if(e.x < -50) { enemies.splice(i, 1); if(player.alive) score++; }
+            }
+            document.getElementById('score-display').innerText = `PONTOS: ${score} | ⭐: ${data.stars}`;
+        }
+
+        particles.forEach((p, i) => {
+            p.x += p.vx; p.y += p.vy; p.l -= 0.02; ctx.globalAlpha = p.l; ctx.fillStyle = p.c;
+            ctx.fillRect(p.x, p.y, 4, 4); if(p.l <= 0) particles.splice(i, 1);
+        });
+        ctx.globalAlpha = 1; requestAnimationFrame(runLoop);
+    }
+    save();
+</script>
+</body>
+</html>
